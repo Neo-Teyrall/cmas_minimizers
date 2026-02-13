@@ -4,9 +4,9 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-rand = "0.9"
 cmas_topology = { path = "../cmas_topology/" }
 cmas_variables = { path = "../cmas_variables/" }
 cmas_utils = { path = "../cmas_utils/" }
 cmas_energy = { path = "../cmas_energy/" }
 crossbeam = "0.8.4"
+indicatif = "0.18.3"

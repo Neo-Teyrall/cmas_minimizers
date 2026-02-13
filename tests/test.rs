@@ -1,9 +1,14 @@
 use cmas_energy::{AmberEnergyComputer, PrmtopParser};
-use cmas_minimizers::{DataIndex, Minimizer, Sampler, SimpleGaussianSampler, SimpleMinimizer};
-use cmas_topology::{AtomicSystem, DataType, SystemState};
+use cmas_minimizers::{ Minimizer, SimpleMinimizer, sampler::{Sampler, SimpleGaussianSampler}};
+use cmas_topology::{AtomicSystem, SystemState};
+use cmas_topology::topology_element::ElementIndex;
+use cmas_topology::data_bond::DataType;
 use crossbeam::channel::unbounded;
-use rand::{Rng, RngCore, SeedableRng, rngs::{StdRng, ThreadRng}};
-use std::{ path::Path, sync::{Arc, Mutex, RwLock}, thread::spawn};
+use cmas_utils::rand::{SeedableRng, rngs::{StdRng}};
+use std::{ path::Path, sync::{Arc, RwLock}};
+use indicatif::{ProgressBar, ProgressStyle};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use cmas_utils::rand;
 
 #[test]
 fn simple_gaussian_sampler() {
@@ -15,7 +20,7 @@ fn simple_gaussian_sampler() {
             && element.get_data_type() != DataType::BondD1
             && element.get_data_type() != DataType::BondD2
         {
-            element_index.push(DataIndex::from_topology_element(element));
+            element_index.push(ElementIndex::from_element_index(element.get_index()));
         }
     }
 
@@ -62,7 +67,7 @@ fn minimize() {
     let mut element_index = Vec::new();
 
     for element in system.iter_element() {
-        if element.get_data_type() != DataType::BondD0
+        if element.get_data_type() !=  DataType::BondD0
             && element.get_data_type() != DataType::BondD1
             && element.get_data_type() != DataType::BondD2
         {
@@ -71,12 +76,12 @@ fn minimize() {
                 let atom_index = element.get_atom(1);
                 let atom = system.get_atom(topo_index, atom_index);
                 if atom.get_name() != "G2" {
-                    element_index.push(DataIndex::from_topology_element(element));
+                    element_index.push(ElementIndex::from_element_index(element.get_index()));
                 }
                 println!("{}", atom);
             }
             {
-                element_index.push(DataIndex::from_topology_element(element));
+                element_index.push(ElementIndex::from_element_index(element.get_index()));
             }
         }
     }
@@ -114,36 +119,41 @@ fn minimize() {
     system.save(&Path::new("/tmp/minimized-start.pdb"));
     let minimizer = SimpleMinimizer::new();
     let state = system.state();
-    // let minimized_state = minimizer.minimize_state(
-    //     &mut random_generator,
-    //     &mut system,
-    //     &energy_computer,
-    //     &sampler,
-    //     &state,
-    // );
-    // system
-    //     .save_state(&minimized_state, &Path::new("/tmp/minimized-end.pdb"));
+    let minimized_state = minimizer.minimize_state(
+        &mut random_generator,
+        &mut system,
+        &energy_computer,
+        &*sampler,
+        &state,
+    );
+    system
+        .save_state(&minimized_state, &Path::new("/tmp/minimized-end.pdb"));
 }
 
 #[test]
 fn thread_minimized() {
+    // the threade argument
     let mut vec_system: Vec<Arc<RwLock<AtomicSystem>>> = Vec::new();
     let mut vec_energy_computer: Vec<Arc<RwLock<AmberEnergyComputer>>> = Vec::new();
     let mut vec_sampler: Vec<Arc<RwLock<dyn Sampler>>> = Vec::new();
     let mut vec_minimizer: Vec<Arc<RwLock<dyn Minimizer+ Send>>> = Vec::new();
     let mut vec_random_generater: Vec<Arc<RwLock<StdRng>>> = Vec::new();
 
+    // the number of threads
     let n_thread = 4;
 
+    // the data.
     let molecule_prmtop = "./tests/data/tri_ala.prmtop";
     let molecule_pdb = "./tests/data/tri_ala.pdb";
 
+    // create the systeme
     for _ in 0..n_thread {
         vec_system.push(Arc::new(RwLock::new( AtomicSystem::load_system(
             molecule_pdb,
         ))));
     }
 
+    // create the prmtop border
     let parser = PrmtopParser::from_file(molecule_prmtop);
     for i in 0..n_thread {
         vec_energy_computer.push(Arc::new(RwLock::new(AmberEnergyComputer::from_parser(
@@ -152,6 +162,7 @@ fn thread_minimized() {
         ))));
     }
 
+    // sampler argument
     let length_sigma = 0.1;
     let angle_sigma = 0.1;
     let dihedral_sigma = 0.4;
@@ -160,8 +171,10 @@ fn thread_minimized() {
     let y_sigma = 0.01;
     let z_sigma = 0.01;
 
+    // create sampler 
     for i in 0..n_thread {
-        let mut element_index: Vec<DataIndex> = Vec::new();
+        // the element the sampler can sample
+        let mut element_index: Vec<ElementIndex> = Vec::new();
         let system = &vec_system[i].read().unwrap();
         for element in system.iter_element() {
             if element.get_data_type() != DataType::BondD0
@@ -173,16 +186,16 @@ fn thread_minimized() {
                     let atom_index = element.get_atom(1);
                     let atom = system.get_atom(topo_index, atom_index);
                     if atom.get_name() != "G2" {
-                        element_index.push(DataIndex::from_topology_element(element));
+                        element_index.push(ElementIndex::from_element_index(element.get_index()));
                     }
                     println!("{}", atom);
                 }
                 {
-                    element_index.push(DataIndex::from_topology_element(element));
+                    element_index.push(ElementIndex::from_element_index(element.get_index()));
                 }
             }
         }
-
+        
         let mut sampler = SimpleGaussianSampler::new(
             element_index,
             length_sigma,
@@ -200,41 +213,55 @@ fn thread_minimized() {
         sampler.set_lock_length(false);
         sampler.set_lock_dihedral(false);
 
-        vec_sampler.push(Arc::new(RwLock::new((sampler))));
+        vec_sampler.push(Arc::new(RwLock::new(sampler)));
     }
-
-    for i in 0..n_thread {
+    // Create minimizers
+    for _ in 0..n_thread {
         let minimizer =
             SimpleMinimizer::new();
         vec_minimizer.push(Arc::new(RwLock::new(minimizer)));
     }
 
+    // Create random generators
     for _ in 0..n_thread {
         vec_random_generater.push(Arc::new(RwLock::new(StdRng::from_os_rng())));
     }
 
+    // create a sample.
     let n_sample = 100;
-    let mut vec_to_minimize_state: Vec<SystemState> = Vec::new();
-
-    let (to_minimize_receiver, to_minimize_sender) = unbounded::<SystemState>();
-    let (minimized_receiver, minimized_sender) = unbounded::<SystemState>();
-
-    let mut vec_minimized_state: Vec<SystemState> = Vec::new();
+    let (to_minimize_setter, to_minimize_getter) = unbounded::<SystemState>();
+    let (minimized_setter, minimized_getter) = unbounded::<SystemState>();
     {
         let sampler = vec_sampler[0].read().unwrap();
         let mut rdg = vec_random_generater[0].write().unwrap();
         let mut system = vec_system[0].write().unwrap();
         for _ in 0..n_sample {
             let state =sampler.sample(&mut rdg,&mut system);
-            to_minimize_receiver.send(state);
+            to_minimize_setter.send(state).unwrap();
         }
     }
+    drop(to_minimize_setter);
 
-    drop(to_minimize_receiver);
+    
+    let total = n_sample;
+    let counter = Arc::new(AtomicUsize::new(0));
+
+    let pb = ProgressBar::new(total as u64);
+    pb.set_style(
+        ProgressStyle::with_template(
+            "[{elapsed_precise}] {bar:40.cyan/blue} {pos}/{len} {msg}"
+        )
+            .unwrap()
+    );
+
+    // launch on thread.
     let mut threads = Vec::new();
     for n_thread in 0..n_thread {
-        let to_minimize_sender = to_minimize_sender.clone();
-        let minimized_receiver = minimized_receiver.clone();
+        let to_minimize_getter = to_minimize_getter.clone();
+        let minimized_setter = minimized_setter.clone();
+
+        let counter = counter.clone();
+        let pb = pb.clone();
 
         let minimizer =  vec_minimizer[n_thread].clone();
         let rng =  vec_random_generater[n_thread].clone();
@@ -242,33 +269,42 @@ fn thread_minimized() {
         let system =  vec_system[n_thread].clone();
         let energy_computer = vec_energy_computer[n_thread].clone();
         let t = std::thread::spawn(move || {
-            
-            while let Ok(state) = to_minimize_sender.recv() {
-                
-                let minimizer = minimizer.read().unwrap();
-                let mut rng = &mut rng.write().unwrap();
-                let sampler  =sampler.read().unwrap();
-                let mut system = system.write().unwrap();
-                let energy_computer = energy_computer.read().unwrap();
-                let _ = minimizer.minimize_state(
+
+            let minimizer = minimizer.read().unwrap();
+            let mut rng = &mut rng.write().unwrap();
+            let sampler  =sampler.read().unwrap();
+            let mut system = system.write().unwrap();
+            let energy_computer = energy_computer.read().unwrap();
+
+            while let Ok(state) = to_minimize_getter.recv() {
+                let minimized_state = minimizer.minimize_state(
                     &mut rng,
                     &mut system,
                     &energy_computer,
                     &*sampler,
                     &state);
-                
-                
+                minimized_setter.send(minimized_state).unwrap();
+                // incrément atomique
+                let done = counter.fetch_add(1, Ordering::Relaxed) + 1;
+                pb.set_position(done as u64);
             }
-            
-            
         });
         threads.push(t);
-        
         }
     
+    // joining the thread
     for t in threads{
         t.join().unwrap();
     }
- 
- 
+    println!("minimization terminé");
+    drop(minimized_setter);
+    println!("copy start");
+    // get all results in a vectors
+    let mut results = Vec::new();
+    while let Ok(state) = minimized_getter.recv() {
+        results.push(state);
+    }
+
+    println!("copy terminé");
+
 }

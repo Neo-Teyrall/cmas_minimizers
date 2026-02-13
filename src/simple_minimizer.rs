@@ -1,8 +1,8 @@
 use cmas_energy::AmberEnergyComputer;
 use cmas_topology::{AtomicSystem, SystemState};
-use rand::{Rng, RngCore};
+use cmas_utils::rand::{Rng, RngCore};
 
-use crate::{Minimizer, Sampler};
+use crate::{Minimizer, sampler::Sampler};
 
 pub struct SimpleMinimizer {
     temperature: f64,
@@ -85,8 +85,6 @@ impl Minimizer for SimpleMinimizer {
         let mut current_state = system.state();
         let mut best_state = system.state();
 
-        //println!();
-
         while self.continue_minimization(
             consecutive_metropolis_fail,
             consecutive_energy_fail,
@@ -94,22 +92,13 @@ impl Minimizer for SimpleMinimizer {
         ) {
 
             n_iteration += 1;
-            // println!(
-            //     "MF{}, EF {} ",
-            //     consecutive_energy_fail, consecutive_metropolis_fail
-            // );
+
             // perturb
             let new_state = sampler.sample_on_n_set(rdg, system, 1);
             system.apply_state(&new_state);
             // Energy compute
             let new_energy = energy_computer.compute_energy(&system);
-            // println!("new energy : {}", new_energy);
-            // println!(
-            //     "{} < {} : {}",
-            //     new_energy,
-            //     current_energy,
-            //     current_energy - new_energy
-            // );
+
             if new_energy < current_energy {
                 let energy_delta = current_energy - new_energy;
 

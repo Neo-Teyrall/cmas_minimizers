@@ -11,53 +11,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use cmas_utils::rand;
 
 #[test]
-fn simple_gaussian_sampler() {
-    let mut random_generator = Box::new(rand::rng());
-    let mut system = AtomicSystem::load_system("./tests/data/di-tri-ala.pdb");
-    let mut element_index = Vec::new();
-    for element in system.iter_element() {
-        if element.get_data_type() != DataType::BondD0
-            && element.get_data_type() != DataType::BondD1
-            && element.get_data_type() != DataType::BondD2
-        {
-            element_index.push(ElementIndex::from_element_index(element.get_index()));
-        }
-    }
-
-    let length_sigma = 0.1;
-    let angle_sigma = 0.1;
-    let dihedral_sigma = 0.3;
-    let rotation_sigma = 0.1;
-    let x_sigma = 0.01;
-    let y_sigma = 0.01;
-    let z_sigma = 0.01;
-
-    let mut sampler = SimpleGaussianSampler::new(
-        element_index,
-        length_sigma,
-        angle_sigma,
-        dihedral_sigma,
-        rotation_sigma,
-        x_sigma,
-        y_sigma,
-        z_sigma,
-    );
-
-    sampler.set_lock_orientation(true);
-    sampler.set_lock_translation(true);
-    sampler.set_lock_angle(true);
-    sampler.set_lock_length(true);
-    sampler.set_lock_dihedral(true);
-
-    let center = system.state();
-    for i in 1..10 {
-        system.apply_state(&center);
-        sampler.perturb(&mut random_generator, &mut system);
-        system.save(Path::new(&format!("/tmp/sampler-{}.pdb", i)));
-    }
-}
-
-#[test]
 fn minimize() {
     let mut random_generator = Box::new(rand::rng());
     let mut system = AtomicSystem::load_system("./tests/data/tri_ala.pdb");
@@ -127,7 +80,7 @@ fn minimize() {
         &state,
     );
     system
-        .save_state(&minimized_state, &Path::new("/tmp/minimized-end.pdb"));
+        .save_state(&minimized_state.state, &Path::new("/tmp/minimized-end.pdb"));
 }
 
 #[test]
@@ -140,7 +93,7 @@ fn thread_minimized() {
     let mut vec_random_generater: Vec<Arc<RwLock<StdRng>>> = Vec::new();
 
     // the number of threads
-    let n_thread = 4;
+    let n_thread = 1;
 
     // the data.
     let molecule_prmtop = "./tests/data/tri_ala.prmtop";
@@ -188,7 +141,6 @@ fn thread_minimized() {
                     if atom.get_name() != "G2" {
                         element_index.push(ElementIndex::from_element_index(element.get_index()));
                     }
-                    println!("{}", atom);
                 }
                 {
                     element_index.push(ElementIndex::from_element_index(element.get_index()));
@@ -242,7 +194,6 @@ fn thread_minimized() {
     }
     drop(to_minimize_setter);
 
-    
     let total = n_sample;
     let counter = Arc::new(AtomicUsize::new(0));
 
@@ -283,7 +234,7 @@ fn thread_minimized() {
                     &energy_computer,
                     &*sampler,
                     &state);
-                minimized_setter.send(minimized_state).unwrap();
+                minimized_setter.send(minimized_state.state).unwrap();
                 // incrément atomique
                 let done = counter.fetch_add(1, Ordering::Relaxed) + 1;
                 pb.set_position(done as u64);

@@ -1,4 +1,4 @@
-use std::{f64::consts::PI, path::Path};
+use std::{path::Path};
 
 use cmas_minimizers::{domain::SystemDomain, sampler::{LatinHypercubeSampling}};
 use cmas_topology::topology_element::ElementIndex;
@@ -48,7 +48,7 @@ fn sample_5state() {
             DataType::BondD3 => {
                 d.get_mut_length_box().set_radius(0.1);
                 d.get_mut_angle_box().set_radius(0.1);
-                if system.get_topology(d.get_indexes().0).get_bond(d.get_indexes().1).get_bond_data().has_reference(){
+                if system.get_topology(d.get_indexes().topology).get_bond(d.get_indexes().element).get_bond_data().has_reference(){
                     d.get_mut_dihedral_box().set_radius(0.2);
                 }else {
                     d.get_mut_dihedral_box().set_radius(1.5);
@@ -66,7 +66,7 @@ fn sample_5state() {
     let mut rdg = rand::rng();
     let lhs = LatinHypercubeSampling::new(domain, datas_index);
     states.extend(lhs.sample(&mut rdg, &system, 10));
-    system.save_multi_state(&states, &Path::new("/tmp/lhs_state.pdb"));
+    system.save_states(&states, &Path::new("/tmp/lhs_state.pdb"));
 }
 
 

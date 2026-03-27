@@ -1,11 +1,15 @@
 // --- The simple sampler ------------------------------------------------------
 
+use core::fmt;
+
 use cmas_utils::warning;
 use cmas_utils::rand;
 use cmas_topology::{AtomicSystem, SystemState};
 use cmas_topology::data_bond::{DataBond, DataType};
 use cmas_utils::rand::{seq::index::sample, RngCore};
 use cmas_topology::topology_element::ElementIndex;
+
+use crate::domain::SystemDomain;
 
 use super::Sampler;
 use super::sampler::SamplerLocker;
@@ -19,7 +23,43 @@ pub struct SimpleGaussianSampler {
     lockers: SamplerLocker,
 }
 
+impl Clone for SimpleGaussianSampler{
+    fn clone(&self) -> Self {
+        return Self { datas_index: self.datas_index.clone(), sigmas: self.sigmas.clone(), lockers: self.lockers.clone() };
+    }
+}
 impl SimpleGaussianSampler {
+
+
+    pub fn from_domain(domain: SystemDomain) -> Self {
+        let mut data_index = Vec::new();
+        for element in domain.iter_domain() {
+            data_index.push(element.get_indexes().clone());
+        }
+        let sigma = SamplerSigma {
+            length: 0.0,
+            angle: 0.0,
+            dihedral: 0.0,
+            rotation: 0.0,
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+        };
+        
+        return Self {
+            datas_index: data_index,
+            sigmas: sigma,
+            lockers: SamplerLocker {
+                length: true,
+                angle: true,
+                dihedral: true,
+                translation: true,
+                orientation: true,
+            },
+        };
+    }
+    
+
     // --- Constructeur --------------------------------------------------------
 
     pub fn new(
@@ -59,7 +99,41 @@ impl SimpleGaussianSampler {
         };
     }
 
+    pub fn remove_index(&mut self, index: &ElementIndex) {
+        self.datas_index.retain(|a|!(a.topology == index.topology && a.element == index.element) );
+    }
+
     // --- Locker --------------------------------------------------------------
+
+    pub fn set_length_sigma(&mut self, sigma: f64) -> () {
+        self.sigmas.length = sigma;
+    }
+
+    pub fn set_angle_sigma(&mut self, sigma: f64) -> () {
+        self.sigmas.angle = sigma;
+    }
+    pub fn set_dihedral_sigma(&mut self, sigma: f64) -> () {
+        self.sigmas.dihedral = sigma;
+    }
+
+
+    pub fn set_x_sigma(&mut self, sigma: f64) -> () {
+        self.sigmas.x = sigma;
+    }
+
+    pub fn set_y_sigma(&mut self, sigma: f64) -> () {
+        self.sigmas.y = sigma;
+    }
+    pub fn set_z_sigma(&mut self, sigma: f64) -> () {
+        self.sigmas.z = sigma;
+    }
+
+
+    pub fn set_rotation_sigma(&mut self, sigma: f64) -> () {
+        self.sigmas.rotation = sigma;
+    }
+
+
 
     pub fn set_lock_length(&mut self, lock_length: bool) {
         self.lockers.length = lock_length;
@@ -84,11 +158,11 @@ impl SimpleGaussianSampler {
     // --- Sampling Rule -------------------------------------------------------
 
     #[allow(unused_variables)]
-    fn sample_bond_d0(_rng: &mut dyn rand::RngCore, _data: &mut Box<dyn DataBond>) {}
+    fn sample_bond_d0(_rng: &mut dyn rand::RngCore, _data: &mut dyn DataBond) {}
 
     fn sample_bond_d1(
         rng: &mut dyn rand::RngCore,
-        data: &mut Box<dyn DataBond>,
+        data: &mut dyn DataBond,
         sigmas: &SamplerSigma,
         lockers: &SamplerLocker,
     ) {
@@ -100,7 +174,7 @@ impl SimpleGaussianSampler {
 
     fn sample_bond_d2(
         rng: &mut dyn rand::RngCore,
-        data: &mut Box<dyn DataBond>,
+        data: &mut dyn DataBond,
         sigmas: &SamplerSigma,
         lockers: &SamplerLocker,
     ) {
@@ -117,7 +191,7 @@ impl SimpleGaussianSampler {
 
     fn sample_bond_d3(
         rng: &mut dyn rand::RngCore,
-        data: &mut Box<dyn DataBond>,
+        data: &mut dyn DataBond,
         sigmas: &SamplerSigma,
         lockers: &SamplerLocker,
     ) {
@@ -139,7 +213,7 @@ impl SimpleGaussianSampler {
 
     fn sample_position(
         rng: &mut dyn rand::RngCore,
-        data: &mut Box<dyn DataBond>,
+        data: &mut dyn DataBond,
         sigmas: &SamplerSigma,
         lockers: &SamplerLocker,
     ) {
@@ -159,7 +233,7 @@ impl SimpleGaussianSampler {
 
     fn sample_orientation(
         rng: &mut dyn rand::RngCore,
-        data: &mut Box<dyn DataBond>,
+        data: &mut dyn DataBond,
         sigmas: &SamplerSigma,
         lockers: &SamplerLocker,
     ) {
@@ -171,7 +245,7 @@ impl SimpleGaussianSampler {
 
     fn sample_data(
         rng: &mut dyn rand::RngCore,
-        data: &mut Box<dyn DataBond>,
+        data: &mut dyn DataBond,
         sigmas: &SamplerSigma,
         lockers: &SamplerLocker,
     ) {
@@ -192,7 +266,6 @@ impl SimpleGaussianSampler {
 impl Sampler for SimpleGaussianSampler {
     /// Modification de l’état dans la topology
     fn perturb(&self, rdg: &mut dyn RngCore, system: &mut AtomicSystem) {
-        //let mut bm_system = self.system.borrow_mut();
         for data_index in &self.datas_index {
             let topo = system.get_mut_topology(data_index.topology);
             let element = topo.get_mut_bond(data_index.element);
@@ -209,7 +282,7 @@ impl Sampler for SimpleGaussianSampler {
             let data = state
                 .get_mut_state(data_index.topology)
                 .get_mut_data_bond(data_index.element);
-            Self::sample_data(rdg, data, &self.sigmas, &self.lockers);
+            Self::sample_data(rdg, data.as_mut(), &self.sigmas, &self.lockers);
         }
         return state;
     }
@@ -226,7 +299,7 @@ impl Sampler for SimpleGaussianSampler {
             let data = state
                 .get_mut_state(data_index.topology)
                 .get_mut_data_bond(data_index.element);
-            Self::sample_data(rdg, data, &self.sigmas, &self.lockers);
+            Self::sample_data(rdg, data.as_mut(), &self.sigmas, &self.lockers);
         }
         return state;
     }
@@ -255,5 +328,12 @@ impl Sampler for SimpleGaussianSampler {
     ) -> SystemState {
         let set = sample(rdg, self.datas_index.len(), n_set).into_vec();
         return self.sample_on_set(rdg, system, set);
+    }
+}
+
+
+impl fmt::Display for SimpleGaussianSampler {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        return write!(f, "");
     }
 }

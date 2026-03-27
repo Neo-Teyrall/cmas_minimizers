@@ -1,4 +1,4 @@
-use cmas_energy::AmberEnergyComputer;
+use cmas_energy::{AmberEnergyComputer, EnergySystemState};
 use cmas_topology::{AtomicSystem, SystemState};
 use cmas_utils::rand::{Rng, RngCore};
 
@@ -18,7 +18,7 @@ impl SimpleMinimizer {
             temperature: 300.1,
             max_consecutive_metropolis_fail: 100,
             max_consecutive_energy_fail: 100,
-            max_iteration: 10000,
+            max_iteration: 1000,
             energy_success_step: 0.01,
         };
         return new;
@@ -50,9 +50,37 @@ impl SimpleMinimizer {
     fn proba_metropolis(&self, local_energy: f64, current_energy: f64) -> f64 {
         return (local_energy - current_energy).exp() / (Self::COEF_METROPOLIS * self.temperature);
     }
+
+    pub fn set_temperature(&mut self, temperature: f64) -> () {
+        self.temperature = temperature;
+    }
+
+    pub fn set_max_consecutive_metropolis_fail(&mut self, max_consecutive_metropolis_fail: u64) -> () {
+        self.max_consecutive_metropolis_fail = max_consecutive_metropolis_fail;
+    }
+
+    pub fn set_max_consecutive_energy_fail(&mut self, max_consecutive_energy_fail: u64) -> () {
+        self.max_consecutive_energy_fail = max_consecutive_energy_fail;
+    }
+
+    pub fn set_max_iteration(&mut self, max_iteration: u64) -> () {
+        self.max_iteration = max_iteration;
+    }
+
+    pub fn set_energy_step(&mut self, energy_success_step: f64) -> () {
+        self.energy_success_step = energy_success_step;
+    }
+
+
+
 }
 
 impl Minimizer for SimpleMinimizer {
+
+
+
+
+
     fn minimize_state(
         &self,
         rdg: &mut dyn RngCore,
@@ -60,7 +88,7 @@ impl Minimizer for SimpleMinimizer {
         energy_computer: &AmberEnergyComputer,
         sampler: &dyn Sampler,
         state: &SystemState,
-    ) -> SystemState {
+    ) -> EnergySystemState {
         system.apply_state(state);
         return self.minimize(rdg, system, energy_computer, sampler);
     }
@@ -71,20 +99,19 @@ impl Minimizer for SimpleMinimizer {
         system: &mut AtomicSystem,
         energy_computer: &AmberEnergyComputer,
         sampler: &dyn Sampler,
-    ) -> SystemState {
+    ) -> EnergySystemState {
         // stop criteria
         let mut consecutive_energy_fail: u64 = 0;
         let mut consecutive_metropolis_fail: u64 = 0;
         let mut n_iteration: u64 = 0;
 
         // Energy
-        let mut best_energy: f64 = energy_computer.compute_energy(&system);
-        let mut current_energy: f64 = best_energy;
+        let mut best = EnergySystemState::new(system.state(), energy_computer.compute_energy(&system));
+        
+        let mut current = EnergySystemState::new(system.state(), energy_computer.compute_energy(&system));
+            
 
-        // States
-        let mut current_state = system.state();
-        let mut best_state = system.state();
-
+        //println!("Minimization start");
         while self.continue_minimization(
             consecutive_metropolis_fail,
             consecutive_energy_fail,
@@ -95,19 +122,16 @@ impl Minimizer for SimpleMinimizer {
 
             // perturb
             let new_state = sampler.sample_on_n_set(rdg, system, 1);
-            system.apply_state(&new_state);
             // Energy compute
-            let new_energy = energy_computer.compute_energy(&system);
+            let new_energy = energy_computer.compute_energy_state(system, &new_state);
+            if new_energy < current.energy {
+                let energy_delta = current.energy - new_energy;
+                current.energy = new_energy;
+                current.state = new_state;
 
-            if new_energy < current_energy {
-                let energy_delta = current_energy - new_energy;
-
-                current_energy = new_energy;
-                current_state = new_state;
-
-                if current_energy < best_energy {
-                    best_energy = current_energy;
-                    best_state = current_state.clone();
+                if current.energy < best.energy {
+                    best.energy = current.energy;
+                    best.state = current.state.clone();
                 }
                 if self.energy_success_step < energy_delta {
                     consecutive_energy_fail = 0;
@@ -117,19 +141,18 @@ impl Minimizer for SimpleMinimizer {
                 }
             } else {
                 let p = rdg.random::<f64>();
-                let pm = self.proba_metropolis(new_energy, current_energy);
-                // println!("energy fail");
-                // println!("{} < {}", pm, p);
+                let pm = self.proba_metropolis(new_energy, current.energy);
+
                 if pm < p {
-                    current_state = new_state;
-                    current_energy = new_energy;
+                    current.state = new_state;
+                    current.energy = new_energy;
                     consecutive_metropolis_fail = 0;
                 } else {
                     consecutive_metropolis_fail += 1;
-                    system.apply_state(&current_state);
+                    system.apply_state(&current.state);
                 }
             }
         }
-        return best_state;
+        return best;
     }
 }

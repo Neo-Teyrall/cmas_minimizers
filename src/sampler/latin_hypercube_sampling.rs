@@ -1,3 +1,5 @@
+use core::fmt;
+
 use cmas_topology::{AtomicSystem, SystemState};
 use cmas_topology::data_bond::DataType;
 use cmas_topology::topology_element::ElementIndex;
@@ -48,11 +50,11 @@ impl LatinHypercubeSampling {
     fn sample_values(rdg: &mut dyn RngCore, min: f64, max: f64, n_intervals: usize) -> Vec<f64> {
         let step = (max - min) / n_intervals as f64;
         let mut out = Vec::with_capacity(n_intervals);
-        println!("min : {:<3}, max : {:<3}",min,max);
+        
         for i in 0..n_intervals {
             let min = min + (step * i as f64);
             let max = min + step + (step * i as f64);
-            println!("B0 : {:<3}, B1 : {:<3}",min,max);
+            
             out.push(rdg.random_range(min..max));
         }
         return out;
@@ -65,7 +67,7 @@ impl LatinHypercubeSampling {
         datas_index: &ElementIndex,
         n_intervals: usize,
     ) {
-        println!("______ Length");
+        
         let domain = self
             .domain
             .get_domain(datas_index.topology, datas_index.element)
@@ -87,7 +89,7 @@ impl LatinHypercubeSampling {
         datas_index: &ElementIndex,
         n_intervals: usize,
     ) {
-        println!("______ Angle");
+        
         let domain = self
             .domain
             .get_domain(datas_index.topology, datas_index.element)
@@ -114,7 +116,7 @@ impl LatinHypercubeSampling {
         datas_index: &ElementIndex,
         n_intervals: usize,
     ) {
-        println!("______ Dihedre");
+    
         let domain = self
             .domain
             .get_domain(datas_index.topology, datas_index.element)
@@ -142,7 +144,6 @@ impl LatinHypercubeSampling {
         datas_index: &ElementIndex,
         n_intervals: usize,
     ) {
-        println!("______ Translation");
         let domain = self
             .domain
             .get_domain(datas_index.topology, datas_index.element)
@@ -189,7 +190,6 @@ impl LatinHypercubeSampling {
         datas_index: &ElementIndex,
         n_intervals: usize,
         ) {
-            println!("______ Orientation");
             let domain = self
                 .domain
                 .get_domain(datas_index.topology, datas_index.element)
@@ -246,5 +246,11 @@ impl LatinHypercubeSampling {
         }
 
         return out_states;
+    }
+}
+
+impl fmt::Display for LatinHypercubeSampling {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        return write!(f, "");
     }
 }

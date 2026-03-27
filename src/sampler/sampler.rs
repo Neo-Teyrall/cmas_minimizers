@@ -1,3 +1,5 @@
+use std::fmt::Display;
+
 /// this file contain all the utils for samplers
 
 // Imports
@@ -5,25 +7,7 @@ use cmas_topology::{AtomicSystem, SystemState};
 
 use cmas_utils::rand::RngCore;
 
-
-
-
-// pub struct DataIndex {
-//     pub bond_index: usize,
-//     pub topology_index: usize,
-// }
-
-// impl DataIndex {
-//     pub fn from_topology_element(element: &Box<dyn TopologyElement>) -> Self {
-//         let new = Self {
-//             bond_index: element.get_index(),
-//             topology_index: element.get_topology_index(),
-//         };
-        
-//         return new;
-//     }
-// }
-
+#[derive(Clone)]
 pub struct SamplerRadius {
     pub length: f64,
     pub angle: f64,
@@ -34,6 +18,7 @@ pub struct SamplerRadius {
     pub z: f64,
 }
 
+#[derive(Clone)]
 pub struct SamplerSigma {
     pub length: f64,
     pub angle: f64,
@@ -44,6 +29,7 @@ pub struct SamplerSigma {
     pub z: f64,
 }
 
+#[derive(Clone)]
 pub struct SamplerLocker {
     pub length: bool,
     pub angle: bool,
@@ -55,7 +41,7 @@ pub struct SamplerLocker {
 
 // --- traits ------------------------------------------------------------------
 
-pub trait Sampler: Send + Sync {
+pub trait Sampler: Send + Sync + Display {
     /// sample a state without modifing the state on the send topology.
     fn sample(&self, rdg: &mut dyn RngCore, system: &mut AtomicSystem) -> SystemState;
 

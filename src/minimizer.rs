@@ -1,4 +1,4 @@
-use cmas_energy::AmberEnergyComputer;
+use cmas_energy::{AmberEnergyComputer, EnergySystemState};
 use cmas_topology::{AtomicSystem, SystemState};
 use cmas_utils::rand::{RngCore};
 
@@ -13,7 +13,7 @@ pub trait Minimizer: Send + Sync{
         system: &mut AtomicSystem, 
         energy_computer: &AmberEnergyComputer,
         sampler: &dyn Sampler,
-    ) -> SystemState;
+    ) -> EnergySystemState;
 
     fn minimize_state(
         &self,
@@ -22,5 +22,5 @@ pub trait Minimizer: Send + Sync{
         energy_computer: &AmberEnergyComputer,
         sampler: &dyn Sampler,
         state: &SystemState,
-    ) -> SystemState;
+    ) -> EnergySystemState;
 }

@@ -2,6 +2,7 @@ use core::fmt;
 
 use cmas_utils::{nalgebra::Vector3, warning};
 
+#[derive(Clone, Copy)]
 pub struct TranslationBox{
     center : Vector3<f64>,
     radius: Vector3<f64>,
@@ -10,6 +11,18 @@ pub struct TranslationBox{
 impl TranslationBox{
     pub fn new(center: Vector3<f64>, radius: Vector3<f64>) -> Self {
         return Self { center:center, radius:radius };
+    }
+
+    pub fn form_joint(from: &TranslationBox, other: &TranslationBox) -> Self {
+        let mut new  = Self::new(from.center, from.radius);
+        new.joint(other);
+        return new;
+    }
+
+    pub fn joint(&mut self, other: &TranslationBox){
+        let (min, max) = other.get_min_max();
+        self.extend(&min);
+        self.extend(&max);
     }
 
     pub fn set_center(&mut self, center: Vector3<f64>) -> () {
@@ -123,6 +136,99 @@ impl TranslationBox{
 
     pub fn get_min_max(&self) -> (Vector3<f64>, Vector3<f64>) {
         return (self.center -self.radius, self.center + self.radius);
+    }
+
+    pub fn in_box(self, value: &Vector3<f64>) -> bool {
+        
+        if self.x_in_box(value.x) {
+            return  false;
+        }
+        if self.y_in_box(value.y) {
+            return  false;
+        }
+        if self.z_in_box(value.z) {
+            return  false;
+        }
+        return  true;
+    }
+
+
+     fn x_in_box(self, x: f64) -> bool {
+        let (min, max) = self.get_xlimit();
+        if x <min && max < x {
+            return  false;
+        }
+        return  true;
+    }
+
+
+     fn y_in_box(self, y: f64) -> bool {
+        let (min, max) = self.get_ylimit();
+        if y <min && max < y {
+            return  false;
+        }
+        return  true;
+    }
+
+    fn z_in_box(self, z: f64) -> bool {
+        let (min, max) = self.get_zlimit();
+        if z < min && max < z {
+            return  false;
+        }
+        return  true;
+    }
+    pub fn extend(&mut self, value : &Vector3<f64>) -> bool{
+        return self.x_extend(value.x) || self.y_extend(value.y) || self.z_extend(value.z);
+    }
+
+    pub fn x_extend(&mut self, value:f64) -> bool {
+        if self.x_in_box(value){
+            return false;
+        }
+        let (min, max) = self.get_xlimit();
+        if value < self.center.x{
+            self.set_xlimit(value, max);
+        } else{
+            self.set_xlimit(min, - value);
+        }
+
+        return true;
+    }
+
+
+    pub fn y_extend(&mut self, value:f64) -> bool {
+        if self.y_in_box(value){
+            return false;
+        }
+        let (min, max) = self.get_ylimit();
+        if value < self.center.y{
+            self.set_ylimit(value, max);
+        } else{
+            self.set_ylimit(min, - value);
+        }
+
+        return true;
+    }
+
+
+    pub fn z_extend(&mut self, value:f64) -> bool {
+        if self.z_in_box(value){
+            return false;
+        }
+        let (min, max) = self.get_zlimit();
+        if value < self.center.z{
+            self.set_zlimit(value, max);
+        } else{
+            self.set_zlimit(min, - value);
+        }
+
+        return true;
+    }
+
+    pub fn interpolation(&self, other: &TranslationBox, factor: f64) -> TranslationBox{
+        let c = self.center + (other.center - self.center) * factor;
+        let r = self.radius + (other.radius - self.radius) * factor;
+        return  TranslationBox { center: c, radius: r };
     }
 }
 
